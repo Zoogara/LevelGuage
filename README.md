@@ -11,8 +11,7 @@ Follow these links for [documentation](https://github.com/Zoogara/LevelGuage/wik
 As supplied it includes files and configuration to perform as a level guage for a caravan - but feel free to apply to any other purpose.
 
 Basic circuit for testing:
-https://www.circuito.io/static/reply/index.html?solutionId=60c05f86b0ba3a00308cdf74&solutionPath=storage.circuito.io
-
+(https://camo.githubusercontent.com/9e14ac4484a6b7ca3cecb53f25bca0fa137374ea88ab8ae6615cd2d5e9083cd1/68747470733a2f2f7777772e64726f70626f782e636f6d2f732f6e316d706c396969357276657a66732f436972637569742e706e673f7261773d31)
 ### SPIFFS
 
 Familiarise yourself with installing and configuring SPIFFS for ESP32 before loading this software.  There are numerous examples and resources on the web.
