@@ -39,6 +39,15 @@ cd firmware
 pio run -t upload        # add --upload-port /dev/cu.usbserial-XXXX if there are several
 ```
 
+**Passkey.** The firmware will not build until you give it a pairing passkey:
+
+```
+cp include/passkey.h.example include/passkey.h     # then edit: any 6 digits, 100000-999999
+```
+
+`include/passkey.h` is git-ignored. This is the number you type on the phone the first time you pair.
+Changing it later means reflashing, and the phone must forget the old pairing (see below).
+
 The board advertises as `LevelGuage`. Serial output (115200 baud) prints `Advertising as LevelGuage`, and
 `MPU6050 not found` if the sensor does not answer, so check the wiring in that case. The first boot logs a few
 `nvs_get_blob ... NOT_FOUND` lines. That is normal: nothing is saved yet, so defaults are used.
@@ -58,6 +67,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 If Gradle complains about the JDK, point `JAVA_HOME` at the one bundled with Android Studio.
 
 On first run, allow the Bluetooth ("Nearby devices") permission. The app connects while it is in the foreground.
+
+**Pairing (first time only).** The status line shows "Pairing: enter the 6-digit passkey when Android asks".
+Android shows a pairing dialog: type the passkey from `passkey.h`. The phone remembers it afterwards. Pair on
+the phone, not in the car: Android Auto cannot show the dialog. If you cancel or mistype, the app retries after
+about 15 seconds.
+
+If the status says "Pairing no longer valid", the device and phone disagree (for example the device's flash
+was erased or the passkey changed). Open the phone's Bluetooth settings, forget "LevelGuage", and connect again.
+Each additional phone pairs the same way with the same passkey.
 
 **Gauge tab:** roll and pitch cards, green inside your level zone, amber within 3x the zone, red beyond. Each card
 shows the angle and how much to raise a side or the jockey wheel. Side by side in landscape. The advice is shown
@@ -87,12 +105,13 @@ sideloaded APK will not show up. Distribute through Google Play, for personal us
 Console is enough.
 
 ## Status and limits
-- Verified: firmware builds, flashes and runs; the app connects, shows live angles, rotates without dropping the
-  link; the car screen works in the DHU, including with driving restrictions switched on, at 800x480 and 1280x720.
+- Verified: firmware builds, flashes and runs; the app pairs with the passkey, connects, shows live angles,
+  rotates without dropping the link; the car screen works in the DHU, including with driving restrictions switched on, at 800x480 and 1280x720.
 - **Not verified:** a real car, a 1920x1080 head unit, the Play Store route, and the mounting sign conventions on
   an actual van.
-- **No pairing or encryption.** Anyone within Bluetooth range can read the angles and change the calibration. Add
-  LE Secure Connections with a passkey before relying on it.
+- **Security is a shared fixed passkey**, not a per-pairing one. Reads and writes need a bonded,
+  encrypted link, which stops casual access (notification privacy has not been tested), but anyone who learns the passkey can pair. Keep `passkey.h` private.
+  Pairing, including "pairing lost", has only been exercised on one phone.
 - The car host check currently accepts any Android Auto host (`GaugeCarAppService`). Restrict it before
   distributing the app beyond yourself.
 - The car screen centres its two tiles with an invisible spacer. That is exact on a four-tile-wide grid and only

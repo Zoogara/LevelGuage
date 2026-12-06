@@ -6,6 +6,13 @@
 #include <Preferences.h>
 #include <Wire.h>
 
+#if __has_include("passkey.h")
+#include "passkey.h"
+#else
+#error "Create include/passkey.h from include/passkey.h.example and choose a 6-digit passkey"
+#endif
+static_assert(BLE_PASSKEY >= 100000 && BLE_PASSKEY <= 999999, "BLE_PASSKEY must be 6 digits");
+
 #define SERVICE_UUID "8049a5e9-c276-46f4-aa35-135125375f5f"
 #define ANGLES_UUID  "4fd818f1-7bc1-48b6-8ed8-e88b4ec88467"
 #define CONFIG_UUID  "ddd32991-d620-4b2a-a727-7bacbb48c976"
@@ -90,6 +97,16 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
     Serial.printf("Client connected: %s\n", info.getAddress().toString().c_str());
   }
+  // Pairing finished. Anything that did not end up encrypted and authenticated (passkey
+  // entered) is dropped, so nothing is exposed over an unsecured link.
+  void onAuthenticationComplete(NimBLEConnInfo &info) override {
+    if (!info.isEncrypted() || !info.isAuthenticated()) {
+      Serial.println("Pairing failed, disconnecting");
+      NimBLEDevice::getServer()->disconnect(info.getConnHandle());
+    } else {
+      Serial.println("Paired and encrypted");
+    }
+  }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int reason) override {
     Serial.printf("Client disconnected (reason %d)\n", reason);
     NimBLEDevice::startAdvertising();  // allow reconnect
@@ -116,17 +133,27 @@ void setup() {
   }
 
   NimBLEDevice::init("LevelGuage");
+  // Bonding + man-in-the-middle protection + LE Secure Connections. The device only
+  // "displays" a fixed passkey, so the phone asks the user to type it in.
+  NimBLEDevice::setSecurityAuth(true, true, true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
+  NimBLEDevice::setSecurityPasskey(BLE_PASSKEY);
   NimBLEServer *server = NimBLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
   NimBLEService *svc = server->createService(SERVICE_UUID);
 
-  anglesChar = svc->createCharacteristic(ANGLES_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
-  configChar = svc->createCharacteristic(CONFIG_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE);
+  // *_AUTHEN: the link must be encrypted with an authenticated (passkey) bond, else the
+  // phone is told "insufficient authentication" and Android starts pairing.
+  anglesChar = svc->createCharacteristic(
+      ANGLES_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_AUTHEN | NIMBLE_PROPERTY::NOTIFY);
+  configChar = svc->createCharacteristic(
+      CONFIG_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_AUTHEN | NIMBLE_PROPERTY::WRITE |
+                       NIMBLE_PROPERTY::WRITE_AUTHEN);
   configChar->setCallbacks(new ConfigCallbacks());
   configChar->setValue((uint8_t *)&config, sizeof(config));
-  NimBLECharacteristic *cmd = svc->createCharacteristic(COMMAND_UUID, NIMBLE_PROPERTY::WRITE);
+  NimBLECharacteristic *cmd = svc->createCharacteristic(
+      COMMAND_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_AUTHEN);
   cmd->setCallbacks(new CommandCallbacks());
-  svc->start();
 
   NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(SERVICE_UUID);

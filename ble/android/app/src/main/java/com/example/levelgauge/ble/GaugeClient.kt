@@ -14,7 +14,10 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
@@ -27,7 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
 
-enum class Link { IDLE, SCANNING, CONNECTING, CONNECTED }
+enum class Link { IDLE, SCANNING, CONNECTING, PAIRING, CONNECTED }
 
 data class GaugeState(
     val link: Link = Link.IDLE,
@@ -61,6 +64,51 @@ class GaugeClient(context: Context) {
     private var anglesChar: BluetoothGattCharacteristic? = null
     private var configChar: BluetoothGattCharacteristic? = null
     private var commandChar: BluetoothGattCharacteristic? = null
+
+    // Pairing: the device only talks to a bonded (passkey-authenticated) phone. We bond
+    // before discovering services; Android shows the passkey dialog.
+    private var awaitingBond = false
+    private var failure: String? = null  // reason to show after the link drops
+    private var retryDelayMs = RETRY_MS
+
+    private val bondReceiver = object : BroadcastReceiver() {
+        @Suppress("DEPRECATION")
+        override fun onReceive(c: Context, i: Intent) {
+            val dev = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+            val now = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+            val before = i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE)
+            handler.post {
+                val g = gatt ?: return@post
+                if (dev?.address != g.device.address || !awaitingBond) return@post
+                when {
+                    now == BluetoothDevice.BOND_BONDED -> {
+                        awaitingBond = false
+                        g.discoverServices()
+                    }
+                    now == BluetoothDevice.BOND_NONE && before == BluetoothDevice.BOND_BONDING ->
+                        failLink("Pairing failed or cancelled. Retrying shortly.")
+                }
+            }
+        }
+    }
+
+    init {
+        ContextCompat.registerReceiver(
+            appContext, bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,  // sent by the system Bluetooth service
+        )
+    }
+
+    /** Drop the link and show [reason] once the disconnect completes; retry after a pause. */
+    private fun failLink(reason: String) {
+        awaitingBond = false
+        failure = reason
+        retryDelayMs = LONG_RETRY_MS  // do not spam pairing dialogs
+        gatt?.disconnect() ?: run {
+            _state.update { GaugeState(link = Link.IDLE, message = reason) }
+            if (wanted) retryLater()
+        }
+    }
 
     // GATT allows one operation at a time, so everything goes through a queue.
     private val queue = ArrayDeque<() -> Boolean>()
@@ -152,7 +200,7 @@ class GaugeClient(context: Context) {
         }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(Protocol.SERVICE)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        _state.update { it.copy(link = Link.SCANNING, message = null) }
+        _state.update { it.copy(link = Link.SCANNING, message = failure) }
         scanner.startScan(listOf(filter), settings, scanCallback)
     }
 
@@ -163,7 +211,8 @@ class GaugeClient(context: Context) {
 
     private fun retryLater() {
         handler.removeCallbacks(retryScan)
-        handler.postDelayed(retryScan, RETRY_MS)
+        handler.postDelayed(retryScan, retryDelayMs)
+        retryDelayMs = RETRY_MS
     }
 
     private fun connect(device: BluetoothDevice) {
@@ -172,6 +221,7 @@ class GaugeClient(context: Context) {
     }
 
     private fun teardown() {
+        awaitingBond = false
         queue.clear()
         busy = false
         anglesChar = null
@@ -188,10 +238,22 @@ class GaugeClient(context: Context) {
             handler.post {
                 if (g != gatt) { g.close(); return@post }
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
-                    g.discoverServices()
+                    val dev = g.device
+                    if (dev.bondState == BluetoothDevice.BOND_BONDED) {
+                        g.discoverServices()
+                    } else {
+                        // Not paired yet: pair first (user types the passkey on the phone).
+                        awaitingBond = true
+                        _state.update { it.copy(link = Link.PAIRING, message = null) }
+                        if (dev.bondState != BluetoothDevice.BOND_BONDING && !dev.createBond()) {
+                            failLink("Could not start pairing")
+                        }
+                    }
                 } else {
                     teardown()
-                    _state.update { GaugeState(link = Link.IDLE, message = "Disconnected") }
+                    val reason = failure ?: "Disconnected"
+                    failure = null
+                    _state.update { GaugeState(link = Link.IDLE, message = reason) }
                     if (wanted) retryLater()
                 }
             }
@@ -211,6 +273,7 @@ class GaugeClient(context: Context) {
                     g.disconnect()
                     return@post
                 }
+                failure = null
                 _state.update { it.copy(link = Link.CONNECTED, message = null) }
                 enqueue { read(c) }
                 enqueue { subscribe(a) }
@@ -250,6 +313,12 @@ class GaugeClient(context: Context) {
     private fun handleRead(g: BluetoothGatt, uuid: UUID, value: ByteArray, status: Int) {
         handler.post {
             if (g != gatt) return@post
+            if (status == GATT_INSUFFICIENT_AUTHENTICATION || status == GATT_INSUFFICIENT_ENCRYPTION) {
+                // We think we are bonded but the device does not accept the keys, e.g. it was
+                // re-flashed or its bonds were erased.
+                failLink("Pairing no longer valid. Forget \"LevelGuage\" in the phone's Bluetooth settings.")
+                return@post
+            }
             if (status == BluetoothGatt.GATT_SUCCESS && uuid == Protocol.CONFIG) {
                 Protocol.parseConfig(value)?.let { cfg -> _state.update { it.copy(config = cfg) } }
             }
@@ -317,6 +386,9 @@ class GaugeClient(context: Context) {
 
     companion object {
         private const val RETRY_MS = 3000L
+        private const val LONG_RETRY_MS = 15000L
+        private const val GATT_INSUFFICIENT_AUTHENTICATION = 5
+        private const val GATT_INSUFFICIENT_ENCRYPTION = 15
 
         fun requiredPermissions(): List<String> =
             if (Build.VERSION.SDK_INT >= 31) {

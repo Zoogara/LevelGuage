@@ -30,7 +30,18 @@ ignored.
 | `0x01` | Zero now: current roll/pitch become 0 (device must be level) |
 | `0x02` | Clear zero offsets |
 
-## Not in v1
-No pairing or encryption: anyone within Bluetooth range can change the
-calibration. Fine for a bench; add LE Secure Connections with a passkey before
-relying on it.
+## Security
+All three characteristics require an **encrypted, authenticated** link. The device uses LE Secure Connections
+with bonding and MITM protection, and a fixed 6-digit **passkey** that the user types on the phone
+(device I/O capability: display only). Without a bond, reads and writes fail with ATT error 5
+(insufficient authentication) or 15 (insufficient encryption). The device disconnects any central whose
+pairing does not end encrypted and authenticated.
+
+The central should pair **before** discovering services (the Android app calls `createBond()` right after
+connecting if the device is not bonded). Reads and writes are enforced by the device. Whether the stack
+also refuses an unbonded central's notification subscription has not been tested, so do not rely on notifications
+being private.
+
+The passkey is set at build time (`firmware/include/passkey.h`, not in git). It protects against casual or
+accidental access, not a determined attacker who can watch the pairing: a static passkey is the same for
+every pairing, so anyone who learns it can pair. Keep it private, and change it and reflash if it leaks.

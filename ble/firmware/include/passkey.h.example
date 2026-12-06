@@ -1,0 +1,4 @@
+// Copy this file to passkey.h (git-ignored) and choose your own 6-digit passkey.
+// Use 100000-999999. It is what you type on the phone the first time you pair.
+#pragma once
+#define BLE_PASSKEY 123456
