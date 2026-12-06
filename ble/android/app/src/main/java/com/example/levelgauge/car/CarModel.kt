@@ -43,8 +43,9 @@ fun buildCarModel(
                 levelStatus(roll, cfg.rollZoneCdeg / 100.0),
             ),
             CarCell(
-                "Pitch", formatAngle(pitch),
-                pitchAdvice(angles.pitchDeg, cfg.drawbarCm, flipPitch),
+                "Pitch (jockey)", formatAngle(pitch),
+                // The car grid truncates long text; the cell title already says "jockey".
+                pitchAdvice(angles.pitchDeg, cfg.drawbarCm, flipPitch).replace(" jockey wheel", ""),
                 levelStatus(pitch, cfg.pitchZoneCdeg / 100.0),
             ),
         ),

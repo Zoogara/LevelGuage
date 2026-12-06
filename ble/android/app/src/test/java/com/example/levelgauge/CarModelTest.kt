@@ -31,7 +31,7 @@ class CarModelTest {
             config = cfg,
         )
         val m = buildCarModel(state, false, false, hasPermission = true)
-        assertEquals(listOf("Roll", "Pitch"), m.cells.map { it.title })
+        assertEquals(listOf("Roll", "Pitch (jockey)"), m.cells.map { it.title })
         assertEquals("1.0°", m.cells[0].angle)
         assertEquals("Raise left 4 cm", m.cells[0].advice)
         assertEquals(LevelStatus.CLOSE, m.cells[0].status)   // 1.0 deg: over the 0.5 zone, within 3x
