@@ -86,6 +86,12 @@ class GaugeScreen(carContext: CarContext) : Screen(carContext) {
                     .setTitle(m.headline)
                     .setHeaderAction(Action.APP_ICON)
                     .setSingleList(list.build())
+                    .apply {
+                        // Default is the smallest tiles. Larger item sizes need a newer host.
+                        if (carContext.carAppApiLevel >= LARGE_ITEMS_API_LEVEL) {
+                            setItemSize(GridTemplate.ITEM_SIZE_LARGE)
+                        }
+                    }
                     .build()
             }
         }
@@ -126,7 +132,7 @@ class GaugeScreen(carContext: CarContext) : Screen(carContext) {
 
     /** Angle text on a coloured rounded tile, drawn as a bitmap. */
     private fun tile(angle: String, status: LevelStatus): CarIcon {
-        val size = 256
+        val size = 384
         val bg = when (status) {
             LevelStatus.LEVEL -> 0xFF2E7D32.toInt()
             LevelStatus.CLOSE -> 0xFFF9A825.toInt()
@@ -135,21 +141,22 @@ class GaugeScreen(carContext: CarContext) : Screen(carContext) {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawRoundRect(
-            0f, 0f, size.toFloat(), size.toFloat(), 32f, 32f,
+            0f, 0f, size.toFloat(), size.toFloat(), 48f, 48f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg },
         )
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (status == LevelStatus.CLOSE) Color.BLACK else Color.WHITE
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
-            textSize = 110f
+            textSize = 170f
         }
-        while (text.measureText(angle) > size * 0.9f) text.textSize -= 4f  // shrink to fit
+        while (text.measureText(angle) > size * 0.9f) text.textSize -= 6f  // shrink to fit
         canvas.drawText(angle, size / 2f, size / 2f - (text.ascent() + text.descent()) / 2f, text)
         return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
     }
 
     private companion object {
         const val REFRESH_MS = 1000L
+        const val LARGE_ITEMS_API_LEVEL = 7
     }
 }
