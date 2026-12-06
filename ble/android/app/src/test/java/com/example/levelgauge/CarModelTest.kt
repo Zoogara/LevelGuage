@@ -33,7 +33,7 @@ class CarModelTest {
         val m = buildCarModel(state, false, false, hasPermission = true)
         assertEquals(listOf("Roll", "Pitch (jockey)"), m.cells.map { it.title })
         assertEquals("1.0°", m.cells[0].angle)
-        assertEquals("Raise left 4 cm", m.cells[0].advice)
+        assertEquals("Left up 4 cm", m.cells[0].advice)
         assertEquals(LevelStatus.CLOSE, m.cells[0].status)   // 1.0 deg: over the 0.5 zone, within 3x
         assertEquals(LevelStatus.LEVEL, m.cells[1].status)   // 0.1 deg
 
@@ -46,6 +46,6 @@ class CarModelTest {
         val state = GaugeState(link = Link.CONNECTED, angles = Angles(170, 0), config = cfg)
         val m = buildCarModel(state, flipRoll = true, flipPitch = false, hasPermission = true)
         assertEquals("-1.7°", m.cells[0].angle)
-        assertEquals("Raise right 7 cm", m.cells[0].advice)
+        assertEquals("Right up 7 cm", m.cells[0].advice)
     }
 }

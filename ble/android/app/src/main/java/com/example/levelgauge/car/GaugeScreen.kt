@@ -73,6 +73,9 @@ class GaugeScreen(carContext: CarContext) : Screen(carContext) {
                 .build()
             else -> {
                 val list = ItemList.Builder()
+                // The grid packs items to the left. One invisible tile in front moves the
+                // two real ones toward the middle (exactly centred on a four-tile-wide grid).
+                list.addItem(GridItem.Builder().setImage(blank(), GridItem.IMAGE_TYPE_LARGE).build())
                 m.cells.forEach { c ->
                     list.addItem(
                         GridItem.Builder()
@@ -128,6 +131,12 @@ class GaugeScreen(carContext: CarContext) : Screen(carContext) {
         LevelStatus.LEVEL -> CarColor.GREEN
         LevelStatus.CLOSE -> CarColor.YELLOW
         LevelStatus.OFF -> CarColor.RED
+    }
+
+    /** Fully transparent image, used as an invisible spacer tile. */
+    private fun blank(): CarIcon {
+        val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)  // all zero = transparent
+        return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
     }
 
     /** Angle text on a coloured rounded tile, drawn as a bitmap. */

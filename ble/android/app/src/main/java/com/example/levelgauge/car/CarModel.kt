@@ -39,7 +39,9 @@ fun buildCarModel(
         cells = listOf(
             CarCell(
                 "Roll", formatAngle(roll),
-                rollAdvice(angles.rollDeg, cfg.wheelbaseCm, flipRoll),
+                // Shorter wording than the phone: the car grid truncates long text.
+                rollAdvice(angles.rollDeg, cfg.wheelbaseCm, flipRoll)
+                    .replace("Raise right ", "Right up ").replace("Raise left ", "Left up "),
                 levelStatus(roll, cfg.rollZoneCdeg / 100.0),
             ),
             CarCell(
