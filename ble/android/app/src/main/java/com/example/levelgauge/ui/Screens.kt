@@ -5,7 +5,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,25 +130,39 @@ fun GaugeScreen(client: GaugeClient, settings: Settings) {
     val cfg = state.config
     val angles = state.angles
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(linkText(state.link, state.message), style = MaterialTheme.typography.labelLarge)
-        if (angles == null || cfg == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Waiting for data…", style = MaterialTheme.typography.titleMedium)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Wider than tall (landscape): cards side by side. Otherwise stacked.
+        val landscape = maxWidth > maxHeight
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(linkText(state.link, state.message), style = MaterialTheme.typography.labelLarge)
+            if (angles == null || cfg == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Waiting for data…", style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                val roll = if (flipRoll) -angles.rollDeg else angles.rollDeg
+                val pitch = if (flipPitch) -angles.pitchDeg else angles.pitchDeg
+                val cards: @Composable (Modifier, Modifier) -> Unit = { rollMod, pitchMod ->
+                    GaugeCard(
+                        "Roll (left / right)", formatAngle(roll),
+                        rollAdvice(angles.rollDeg, cfg.wheelbaseCm, flipRoll),
+                        levelStatus(roll, cfg.rollZoneCdeg / 100.0), rollMod,
+                    )
+                    GaugeCard(
+                        "Pitch (nose / tail)", formatAngle(pitch),
+                        pitchAdvice(angles.pitchDeg, cfg.drawbarCm, flipPitch),
+                        levelStatus(pitch, cfg.pitchZoneCdeg / 100.0), pitchMod,
+                    )
+                }
+                if (landscape) {
+                    Row(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) { cards(Modifier.weight(1f).fillMaxHeight(), Modifier.weight(1f).fillMaxHeight()) }
+                } else {
+                    cards(Modifier.weight(1f), Modifier.weight(1f))
+                }
             }
-        } else {
-            val roll = if (flipRoll) -angles.rollDeg else angles.rollDeg
-            val pitch = if (flipPitch) -angles.pitchDeg else angles.pitchDeg
-            GaugeCard(
-                "Roll (left / right)", formatAngle(roll),
-                rollAdvice(angles.rollDeg, cfg.wheelbaseCm, flipRoll),
-                levelStatus(roll, cfg.rollZoneCdeg / 100.0), Modifier.weight(1f),
-            )
-            GaugeCard(
-                "Pitch (nose / tail)", formatAngle(pitch),
-                pitchAdvice(angles.pitchDeg, cfg.drawbarCm, flipPitch),
-                levelStatus(pitch, cfg.pitchZoneCdeg / 100.0), Modifier.weight(1f),
-            )
         }
     }
 }

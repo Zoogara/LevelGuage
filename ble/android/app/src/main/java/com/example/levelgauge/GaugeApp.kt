@@ -2,6 +2,9 @@ package com.example.levelgauge
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.example.levelgauge.ble.GaugeClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,17 @@ class GaugeApp : Application() {
         super.onCreate()
         client = GaugeClient(this)
         settings = Settings(this)
+
+        // Hold the connection while the app is in the foreground. Using the process
+        // lifecycle (not an Activity's onStart/onStop) means rotating the screen, which
+        // recreates the Activity, does not drop the Bluetooth link.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (client.hasPermissions()) client.start()
+                Lifecycle.Event.ON_STOP -> client.stop()
+                else -> {}
+            }
+        })
     }
 }
 
