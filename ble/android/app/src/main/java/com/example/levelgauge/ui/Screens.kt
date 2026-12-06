@@ -22,6 +22,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -47,15 +48,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.levelgauge.Damping
+import com.example.levelgauge.GaugeApp
 import com.example.levelgauge.LevelStatus
 import com.example.levelgauge.Settings
 import com.example.levelgauge.ble.GaugeClient
 import com.example.levelgauge.ble.GaugeConfig
-import com.example.levelgauge.ble.Link
+import com.example.levelgauge.ble.GaugeState
 import com.example.levelgauge.formatAngle
 import com.example.levelgauge.levelStatus
+import com.example.levelgauge.linkText
 import com.example.levelgauge.pitchAdvice
 import com.example.levelgauge.rollAdvice
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 private val Green = Color(0xFF2E7D32)
@@ -69,14 +74,14 @@ private fun statusColor(s: LevelStatus) = when (s) {
 }
 
 @Composable
-fun LevelGaugeApp(client: GaugeClient, settings: Settings) {
+fun LevelGaugeApp(client: GaugeClient, gauge: StateFlow<GaugeState>, settings: Settings) {
     val scheme: ColorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
     MaterialTheme(colorScheme = scheme) {
         var tab by rememberSaveable { mutableStateOf(0) }
         var permsOk by remember { mutableStateOf(client.hasPermissions()) }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             permsOk = client.hasPermissions()
-            if (permsOk) client.start()
+            if (permsOk) client.start(GaugeApp.OWNER)
         }
         LaunchedEffect(Unit) {
             if (!permsOk) launcher.launch(GaugeClient.requiredPermissions().toTypedArray())
@@ -94,7 +99,7 @@ fun LevelGaugeApp(client: GaugeClient, settings: Settings) {
                 if (!permsOk) {
                     PermissionPrompt { launcher.launch(GaugeClient.requiredPermissions().toTypedArray()) }
                 } else if (tab == 0) {
-                    GaugeScreen(client, settings)
+                    GaugeScreen(gauge, settings)
                 } else {
                     SetupScreen(client, settings)
                 }
@@ -115,16 +120,9 @@ private fun PermissionPrompt(onGrant: () -> Unit) {
     }
 }
 
-private fun linkText(link: Link, message: String?): String = message ?: when (link) {
-    Link.IDLE -> "Not connected"
-    Link.SCANNING -> "Looking for LevelGuage…"
-    Link.CONNECTING -> "Connecting…"
-    Link.CONNECTED -> "Connected"
-}
-
 @Composable
-fun GaugeScreen(client: GaugeClient, settings: Settings) {
-    val state by client.state.collectAsStateWithLifecycle()
+fun GaugeScreen(gauge: StateFlow<GaugeState>, settings: Settings) {
+    val state by gauge.collectAsStateWithLifecycle()
     val flipRoll by settings.flipRoll.collectAsStateWithLifecycle()
     val flipPitch by settings.flipPitch.collectAsStateWithLifecycle()
     val cfg = state.config
@@ -187,6 +185,7 @@ fun SetupScreen(client: GaugeClient, settings: Settings) {
     val state by client.state.collectAsStateWithLifecycle()
     val flipRoll by settings.flipRoll.collectAsStateWithLifecycle()
     val flipPitch by settings.flipPitch.collectAsStateWithLifecycle()
+    val damping by settings.damping.collectAsStateWithLifecycle()
     val cfg = state.config
     var confirmZero by remember { mutableStateOf(false) }
 
@@ -199,6 +198,12 @@ fun SetupScreen(client: GaugeClient, settings: Settings) {
         Text("Display (this phone)", style = MaterialTheme.typography.titleMedium)
         SwitchRow("Reverse roll direction", flipRoll, settings::setFlipRoll)
         SwitchRow("Reverse pitch direction", flipPitch, settings::setFlipPitch)
+        Text("Damping (steadier numbers, slower response)")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Damping.entries.forEach { d ->
+                FilterChip(selected = damping == d, onClick = { settings.setDamping(d) }, label = { Text(d.label) })
+            }
+        }
 
         Text("Calibration (stored on the device)", style = MaterialTheme.typography.titleMedium)
         if (cfg == null) {

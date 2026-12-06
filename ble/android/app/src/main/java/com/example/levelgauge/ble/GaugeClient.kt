@@ -55,6 +55,8 @@ class GaugeClient(context: Context) {
     val state: StateFlow<GaugeState> = _state.asStateFlow()
 
     private var wanted = false
+    private val owners = mutableSetOf<String>()
+    private val retryScan = Runnable { scan() }
     private var gatt: BluetoothGatt? = null
     private var anglesChar: BluetoothGattCharacteristic? = null
     private var configChar: BluetoothGattCharacteristic? = null
@@ -68,18 +70,27 @@ class GaugeClient(context: Context) {
         ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun start() {
+    /**
+     * Ask for the connection on behalf of [owner] (e.g. "app" for the phone UI, "car" for
+     * Android Auto). The link stays up while at least one owner wants it.
+     */
+    fun start(owner: String) {
         handler.post {
+            owners.add(owner)
             if (wanted) return@post
             wanted = true
             scan()
         }
     }
 
-    fun stop() {
+    fun stop(owner: String) {
         handler.post {
+            owners.remove(owner)
+            if (owners.isNotEmpty() || !wanted) return@post
             wanted = false
-            handler.removeCallbacksAndMessages(null)
+            // Only cancel our own retry timer: other queued work, such as a start() from
+            // another owner posted right behind this stop(), must still run.
+            handler.removeCallbacks(retryScan)
             stopScan()
             teardown()
             _state.value = GaugeState()
@@ -151,7 +162,8 @@ class GaugeClient(context: Context) {
     }
 
     private fun retryLater() {
-        handler.postDelayed({ scan() }, RETRY_MS)
+        handler.removeCallbacks(retryScan)
+        handler.postDelayed(retryScan, RETRY_MS)
     }
 
     private fun connect(device: BluetoothDevice) {

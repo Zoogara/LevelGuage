@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A level gauge is looked at while you move ramps: don't let the screen sleep.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContent { LevelGaugeApp(app.client, app.settings) }
+        setContent { LevelGaugeApp(app.client, app.gauge.state, app.settings) }
         // The Bluetooth connection is started and stopped by GaugeApp (process lifecycle),
         // not here, so it survives rotation.
     }
